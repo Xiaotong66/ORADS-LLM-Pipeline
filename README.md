@@ -1,92 +1,113 @@
-# LLM-Based O-RADS Ultrasound Classification
+# O-RADS US classification from ultrasound reports
 
-This repository provides a comprehensive automated pipeline for O-RADS (Ovarian-Adnexal Reporting and Data System) ultrasound risk stratification of ovarian and adnexal lesions. By integrating Large Language Models (LLMs) for feature extraction with a deterministic clinical rule engine, the system aims to improve the accuracy, efficiency, and reproducibility of O-RADS ultrasound classification.
+This project assigns O-RADS US categories to lesions described in ultrasound reports.
+It compares three reasoning strategies against expert report-based assignments.
 
-System Architecture & Key Components
----
+| Strategy | How the category is assigned |
+| --- | --- |
+| Implicit-knowledge end-to-end | The LLM reads the report and assigns a category using its internal knowledge. |
+| Rule-informed end-to-end | The LLM reads the report and applies the scoring rules included in the prompt. |
+| Feature-based hybrid | The LLM extracts structured features, then a deterministic Python engine assigns the category. |
 
-### 1. `end_to_end_strategy.py` (End-to-End Decision Engine)
+## Setup
 
-- **Function**: Performs direct inference from raw clinical text to O-RADS category using LLM reasoning.
-- **Description**: The model directly maps raw clinical text to O-RADS categories without intermediate structured feature extraction.
+Run the examples below from the repository directory.
 
-### 2. `hybrid_feature_extract.py` (LLM Feature Extraction Pipeline)
+```powershell
+python -m pip install -r requirements.txt
+```
 
-- **Function**: Uses LLMs to convert unstructured text reports into structured JSON format.
-- **Description**: Extracts structured features in Stage 1, generating CSV/JSON outputs that can be directly consumed by the rule-based engine. 
+Choose a model key from [model_configs.json](model_configs.json). The file records the API model
+identifiers, temperature settings and internal run dates reported in Supplementary Table S1.
+Set the environment variable for the provider you intend to use.
 
-### 3. `computer_orads_us.py` (Rule-Based Decision Engine)
+| Provider | Environment variable |
+| --- | --- |
+| OpenAI | `OPENAI_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+| Anthropic | `CLAUDE_API_KEY` |
+| DeepSeek | `DEEPSEEK_API_KEY` |
+| Alibaba Cloud | `QWEN_API_KEY` |
+| xAI | `GROK_API_KEY` |
 
-- **Function**: Implements deterministic O-RADS ultrasound classification logic.
-- **Description**: Contains the `compute_O_RADS_US` function, strictly aligned with ACR O-RADS ultrasound guidelines. It takes structured features (e.g., lesion size, vascularity, acoustic shadowing) as input and outputs the final O-RADS category.
-- **Usage**: Suitable for direct scoring when structured feature tables are already available.
+## Prepare reports and run inference
 
-Quick Start Guide
----
+Place one preprocessed UTF-8 text file per report in `data/preprocessed_reports/`.
+Remove patient identifiers and original O-RADS assignments before inference.
+Use the same files and discovery pattern for all three strategies.
+The Chinese templates are in [prompt/](prompt/). The rule-informed template includes the scoring rules.
 
-### 1. Environment Setup
+```powershell
+python end_to_end_strategy.py --strategy implicit-knowledge --model gemini_3_6_flash
+python end_to_end_strategy.py --strategy rule-informed --model gemini_3_6_flash
+python hybrid_feature_extract.py --model gemini_3_6_flash
+```
 
-(1) Ensure Python ≥ 3.8 is installed.
+| Option | Use |
+| --- | --- |
+| `--input-dir` | Select a different report directory. |
+| `--pattern` | Match nested files, for example `"**/enhanced_report.txt"`. |
+| `--runs 2` | Perform two independent inference runs. The default is one. |
+| `--dry-run` | Inventory the input files and model configuration without calling an API. |
+| `--output-dir` | Change the output root from `outputs/`. |
 
-(2) Install dependencies:
+## Inspect outputs
 
-   ```pip install -r requirements.txt```
+Each execution creates a timestamped strategy directory. Its `manifest.json` records model
+settings and report IDs. Results for individual runs are stored in `run_01/`, `run_02/`, and so on.
 
-(3) Configure API keys via environment variables:
+| Run output | Contents |
+| --- | --- |
+| `orads_results.xlsx` | End-to-end predictions with lesion location, diameter and category. |
+| `json_results/` | Hybrid feature extractions grouped by report. |
+| `structured_features.xlsx` | Hybrid features, one row per lesion, with report ID and lesion index. |
+| `structured_features_scored.xlsx` | Assigned category, scoring reason and clinical-review fields. |
 
-   Linux / macOS:
+Across all three strategies, an empty JSON array records zero predicted lesions. Failed reports,
+including malformed outputs, are listed in the workbook's `report_errors` sheet when present.
+Resolve these failures before matching predictions to reference lesions.
 
-   ```
-   export OPENAI_API_KEY="your_openai_key"
-   export GEMINI_API_KEY="your_gemini_key"
-   ```
+Hybrid inference automatically runs the scorer. To rescore an existing feature workbook:
 
-   Windows CMD:
+```powershell
+python computer_orads_us.py --input "path/to/structured_features.xlsx"
+```
 
-   ```
-   set OPENAI_API_KEY=your_key
-   ```
+An internal code of `0` in the scored workbook indicates an unclassifiable result.
+Consult the status, reason and review fields when interpreting these rows.
 
-### 2. Recommended Pipeline (Hybrid Strategy)
+## Match lesions
 
-#### Step 1: Feature Extraction
+The matcher pairs reference and predicted lesions by report ID, maximum diameter (cm)
+and location. The reference workbook uses `ID`, `病灶最大直径大小（cm）` and `病灶位置`.
+Use the manifest to link generated case IDs to the reference workbook's `study_id`.
 
-Place raw ultrasound reports (`.txt`) into: `data/reports/`
+```powershell
+python lesion_matching.py reference.xlsx structured_features_scored.xlsx aligned.xlsx --column "Hybrid-Gemini 3.6 Flash"
+```
 
-Run: ```python hybrid_feature_extract.py```
+For end-to-end output, supply `orads_results.xlsx`. If its `ID` corresponds to the reference
+workbook's `study_id`, add `--reference-id study_id`. Verify ambiguous or unmatched rows
+in the category-blinded `match_review` worksheet before analyzing the aligned results.
 
-Output: `outputs/json_results/study_id.json` and `outputs/structured_results.csv`
+## Analyze classification performance
 
-#### Step 2: O-RADS Classification
+Prepare one verified workbook per cohort, with one row per reference lesion. For accuracy,
+include the patient ID (`ID`), expert category (`专家重评结果`), original-report category
+(`Original Report`), and all 24 model–strategy prediction columns. Use the column names
+in `count_right()` in `paper_statistics.py`. Retain the same patient ID across that patient's lesions.
 
-Ensure the structured dataset path is correctly configured, then run: ```python computer_orads_us.py```
+```powershell
+python paper_statistics.py accuracy aligned_all_models.xlsx accuracy.xlsx
+```
 
-Output: `data/majority_vote_result_scored.xlsx`
+The default input is the first worksheet. Use `--sheet` to select another sheet.
+Run `python paper_statistics.py --help` to list other analyses.
 
-This file contains:
+## Study and public-release versions
 
-- O-RADS category
-- Rule-based reasoning explanation
+The manuscript analyses used saved experimental predictions. This public release includes prompt
+clarifications and scoring safeguards added during peer review. The authors reviewed the affected
+cases without rerunning inference with the revised prompts. 
 
-### 3. Configuration Files
-
-- **Prompt Templates**:
-  Modify `prompts/prompt_template.txt` to adjust LLM extraction behavior.
-- **Clinical Rules**:
-  `prompts/O-RADS Rules.txt` contains the authoritative O-RADS guideline logic used by the decision engine.
-
-Important Notes
----
-
-Before execution, ensure the `MODEL_NAME` parameter is correctly configured. Due to rapid API evolution, always use actively supported model versions (e.g., prefer `gpt-5.2` over deprecated endpoints).
-
-
-
-Contact information
----
-
-If you have any questions, feel free to contact me.
-
-Xiaotong Tan<br>
-Shenzhen University, Shenzhen, China <br>
-E-mail:13763188515@163.com    
+Contact: Xiaotong Tan, Shenzhen University · 13763188515@163.com
