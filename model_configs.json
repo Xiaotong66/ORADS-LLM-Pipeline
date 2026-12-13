@@ -1,0 +1,158 @@
+{
+  "note": "Requested model IDs, access dates and temperature settings follow Supplementary Table S1. Reasoning/thinking parameters were omitted. Dates refer to the two internal test runs.",
+  "models": {
+    "gpt_5_5": {
+      "display_name": "GPT-5.5",
+      "provider": "openai",
+      "model_id": "gpt-5.5",
+      "model_id_source": "https://developers.openai.com/api/docs/models/gpt-5.5",
+      "temperature_policy": "omit_provider_default",
+      "reasoning_description": "No reasoning/thinking parameter was explicitly submitted.",
+      "request_parameters": {},
+      "historical_experiment": {
+        "access_dates": [
+          "2026-07-24",
+          "2026-11-02"
+        ],
+        "runs_per_report": 2,
+        "run_to_run_variability": null,
+        "evidence_reference": "Supplementary Tables S1 (settings and internal run dates) and S2 (between-run results)",
+        "recorded_response_model_id": "gpt-5.5-2026-04-23"
+      }
+    },
+    "gpt_5_6_sol": {
+      "display_name": "GPT-5.6 Sol",
+      "provider": "openai",
+      "model_id": "gpt-5.6-sol",
+      "model_id_source": "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
+      "temperature_policy": "omit_provider_default",
+      "reasoning_description": "No reasoning/thinking parameter was explicitly submitted.",
+      "request_parameters": {},
+      "historical_experiment": {
+        "access_dates": [
+          "2026-07-24",
+          "2026-11-03"
+        ],
+        "runs_per_report": 2,
+        "run_to_run_variability": null,
+        "evidence_reference": "Supplementary Tables S1 (settings and internal run dates) and S2 (between-run results)"
+      }
+    },
+    "claude_fable_5": {
+      "display_name": "Claude Fable 5",
+      "provider": "claude",
+      "model_id": "claude-fable-5",
+      "model_id_source": "https://platform.claude.com/docs/en/models/fable-5/overview",
+      "temperature_policy": "omit_unsupported",
+      "reasoning_description": "No reasoning/thinking parameter was explicitly submitted.",
+      "request_parameters": {
+        "max_tokens": 2048
+      },
+      "historical_experiment": {
+        "access_dates": [
+          "2026-07-28",
+          "2026-11-04"
+        ],
+        "runs_per_report": 2,
+        "run_to_run_variability": null,
+        "evidence_reference": "Supplementary Tables S1 (settings and internal run dates) and S2 (between-run results)"
+      }
+    },
+    "gemini_3_1_pro": {
+      "display_name": "Gemini 3.1 Pro",
+      "provider": "gemini",
+      "model_id": "gemini-3.1-pro-preview",
+      "model_id_source": "https://ai.google.dev/gemini-api/docs/models/gemini-3.1-pro-preview",
+      "temperature_policy": "omit_provider_default",
+      "reasoning_description": "No reasoning/thinking parameter was explicitly submitted.",
+      "request_parameters": {},
+      "historical_experiment": {
+        "access_dates": [
+          "2026-07-29",
+          "2026-11-03"
+        ],
+        "runs_per_report": 2,
+        "run_to_run_variability": null,
+        "evidence_reference": "Supplementary Tables S1 (settings and internal run dates) and S2 (between-run results)"
+      }
+    },
+    "gemini_3_6_flash": {
+      "display_name": "Gemini 3.6 Flash",
+      "provider": "gemini",
+      "model_id": "gemini-3.6-flash",
+      "model_id_source": "https://ai.google.dev/gemini-api/docs/models/gemini-3.6-flash",
+      "temperature_policy": "omit_provider_default",
+      "reasoning_description": "No reasoning/thinking parameter was explicitly submitted.",
+      "request_parameters": {},
+      "historical_experiment": {
+        "access_dates": [
+          "2026-07-29",
+          "2026-11-03"
+        ],
+        "runs_per_report": 2,
+        "run_to_run_variability": null,
+        "evidence_reference": "Supplementary Tables S1 (settings and internal run dates) and S2 (between-run results)"
+      }
+    },
+    "grok_4_5": {
+      "display_name": "Grok 4.5",
+      "provider": "grok",
+      "model_id": "grok-4.5",
+      "model_id_source": "https://docs.x.ai/developers/models/grok-4.5",
+      "temperature_policy": "set",
+      "reasoning_description": "No reasoning/thinking parameter was explicitly submitted.",
+      "request_parameters": {
+        "temperature": 0
+      },
+      "historical_experiment": {
+        "access_dates": [
+          "2026-07-28",
+          "2026-11-02"
+        ],
+        "runs_per_report": 2,
+        "run_to_run_variability": null,
+        "evidence_reference": "Supplementary Tables S1 (settings and internal run dates) and S2 (between-run results)"
+      }
+    },
+    "deepseek_v4_pro": {
+      "display_name": "DeepSeek-V4-Pro",
+      "provider": "deepseek",
+      "model_id": "deepseek-v4-pro",
+      "model_id_source": "https://api-docs.deepseek.com/quick_start/pricing-details-cny/",
+      "temperature_policy": "set",
+      "reasoning_description": "No reasoning/thinking parameter was explicitly submitted.",
+      "request_parameters": {
+        "temperature": 0
+      },
+      "historical_experiment": {
+        "access_dates": [
+          "2026-07-31",
+          "2026-11-03"
+        ],
+        "runs_per_report": 2,
+        "run_to_run_variability": null,
+        "evidence_reference": "Supplementary Tables S1 (settings and internal run dates) and S2 (between-run results)"
+      }
+    },
+    "qwen3_7_max": {
+      "display_name": "Qwen3.7-Max",
+      "provider": "qwen",
+      "model_id": "qwen3.7-max",
+      "model_id_source": "https://help.aliyun.com/en/model-studio/qwen3-7-max",
+      "temperature_policy": "set",
+      "reasoning_description": "No reasoning/thinking parameter was explicitly submitted.",
+      "request_parameters": {
+        "temperature": 0
+      },
+      "historical_experiment": {
+        "access_dates": [
+          "2026-07-28",
+          "2026-11-03"
+        ],
+        "runs_per_report": 2,
+        "run_to_run_variability": null,
+        "evidence_reference": "Supplementary Tables S1 (settings and internal run dates) and S2 (between-run results)"
+      }
+    }
+  }
+}

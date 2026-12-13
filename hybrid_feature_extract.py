@@ -1,149 +1,101 @@
-"""
-Structured feature extraction pipeline (JSON output)
-"""
-
-import os
-import re
+"""Structured feature extraction from the shared preprocessed report corpus."""
 import json
-import time
 import logging
-from pathlib import Path
-from typing import Dict, Any, List
-
+import re
 import pandas as pd
-from openai import OpenAI
+from computer_orads_us import BINARY_FEATURE_COLUMNS, row_to_lesion_data, score_workbook
+from pipeline_runtime import BASE_DIR, Experiment, OutputFormatError, arguments, write_json
 
-# ===================== CONFIG =====================
-BASE_DIR = Path(__file__).parent
-INPUT_DIR = BASE_DIR / "data/reports"
-OUTPUT_DIR = BASE_DIR / "outputs"
-CSV_PATH = OUTPUT_DIR / "structured_results.csv"
-JSON_OUT_DIR = OUTPUT_DIR / "json_results"
-JSON_OUT_DIR.mkdir(parents=True, exist_ok=True)
-
-MODEL_NAME = "gpt-5.2"
-MAX_API_RETRIES = 8
 MAX_PARSE_RETRIES = 3
-TEMPERATURE = 0
-DEIDENTIFY = True   # IRB-safe default
-
-# ===================== LOGGING =====================
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+FEATURE_COLUMNS = ('病灶位置', '病灶最大直径大小（cm）', *BINARY_FEATURE_COLUMNS.values(),
+                   '乳头状突起的个数', '彩色多普勒血流评分')
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-# ===================== CLIENT =====================
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-# ===================== TEMPLATE =====================
-def load_templates():
-    return (
-        (BASE_DIR / "prompts/json_template.txt").read_text(encoding="utf-8"),
-        (BASE_DIR / "prompts/prompt_template.txt").read_text(encoding="utf-8")
-    )
-
-JSON_TEMPLATE, PROMPT_TEMPLATE = load_templates()
-
-# ===================== UTILS =====================
-def deidentify(text: str) -> str:
-    text = re.sub(r"姓名[:：]\s*\S+", "姓名: [REDACTED]", text)
-    text = re.sub(r"\b\d{8,}\b", "[ID]", text)
-    text = re.sub(r"\b\d{4}-\d{2}-\d{2}\b", "[DATE]", text)
-    text = re.sub(r"\b(\d{3,4}-\d{3,4}-\d{3,4})\b", "[PHONE]", text)
-    return text
+def extract_json(text):
+    """Parse the complete response and normalize it to a list of lesions."""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        # Remove only wrapping Markdown fences, preserving JSON array brackets.
+        fenced = re.fullmatch(r'\s*```(?:json)?\s*([\s\S]*?)\s*```\s*', text)
+        if not fenced:
+            raise
+        data = json.loads(fenced.group(1))
+    if isinstance(data, dict):
+        return [data]
+    if isinstance(data, list) and all(isinstance(item, dict) for item in data):
+        return data
+    # Do not silently discard malformed entries in a multi-lesion response.
+    raise ValueError('Expected a lesion object or an array of lesion objects')
 
 
-def build_prompt(text: str) -> str:
-    return PROMPT_TEMPLATE.format(
-        JSON_TEMPLATE=JSON_TEMPLATE,
-        report_text=text
-    )
-
-
-def extract_json(text: str) -> Dict:
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    if not match:
-        raise ValueError("No JSON found")
-    return json.loads(match.group())
-
-
-# ===================== MODEL =====================
-def call_model(prompt: str) -> str:
-    for i in range(MAX_API_RETRIES):
+def extract_features(report, template, json_template, experiment, run):
+    # Inputs are already preprocessed; no extra strategy-specific redaction.
+    prompt = template.format(JSON_TEMPLATE=json_template, report_text=report['text'])
+    for attempt in range(1, MAX_PARSE_RETRIES + 1):
+        content = experiment.call(prompt, report, run, parse_attempt=attempt)
         try:
-            resp = client.chat.completions.create(
-                model=MODEL_NAME,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=TEMPERATURE
-            )
-            return resp.choices[0].message.content.strip()
-
-        except Exception as e:
-            if "rate" in str(e).lower():
-                time.sleep(min(2 ** i, 30))
-            else:
-                raise
-
-    raise RuntimeError("API failed")
+            lesions = extract_json(content)
+            for index, lesion in enumerate(lesions, start=1):
+                missing = [key for key in FEATURE_COLUMNS if key not in lesion]
+                if missing:
+                    raise ValueError(f'Lesion {index}: missing fields: {", ".join(missing)}')
+                row_to_lesion_data(lesion)
+            return lesions
+        except (ValueError, TypeError, OverflowError) as exc:
+            logger.warning('Parse failed for %s (attempt %d)', report['study_id'], attempt)
+            if attempt == MAX_PARSE_RETRIES:
+                raise OutputFormatError(str(exc)) from exc
 
 
-# ===================== CORE =====================
-def extract_features(report_text: str, study_id: str) -> Dict[str, Any]:
-
-    if DEIDENTIFY:
-        report_text = deidentify(report_text)
-
-    prompt = build_prompt(report_text)
-
-    for attempt in range(MAX_PARSE_RETRIES):
-        content = call_model(prompt)
-
-        try:
-            return extract_json(content)
-        except Exception as e:
-            logger.warning(f"Parse failed {study_id} (attempt {attempt+1})")
-            time.sleep(1)
-
-    raise RuntimeError("JSON parsing failed")
-
-
-# ===================== MAIN =====================
 def main():
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    args = arguments(__doc__)
+    if args.dry_run:
+        experiment = Experiment(args, 'hybrid', {})
+        logger.info('Input/config manifest saved (prompts/API not loaded): %s', experiment.root)
+        return
+    prompt_dir = BASE_DIR / 'prompt'
+    filename = 'Prompt (hybird).txt'
+    json_template = (prompt_dir / 'json_template.txt').read_text(encoding='utf-8')
+    prompt_template = (prompt_dir / filename).read_text(encoding='utf-8')
+    experiment = Experiment(args, 'hybrid', {'json_template.txt': json_template, filename: prompt_template})
+    experiment.manifest['max_parse_attempts'] = MAX_PARSE_RETRIES
+    write_json(experiment.root / 'manifest.json', experiment.manifest)
+    try:
+        for run in range(1, args.runs + 1):
+            rows = []
+            failures = []
+            for report in experiment.reports:
+                try:
+                    lesions = extract_features(report, prompt_template, json_template, experiment, run)
+                    write_json(experiment.root / f'run_{run:02d}/json_results' / f"{report['study_id']}.json", lesions)
+                    rows.extend({**lesion, 'study_id': report['study_id'], 'lesion_index': index}
+                                for index, lesion in enumerate(lesions, start=1))
+                    experiment.outcome(report, run, value=lesions)
+                except Exception as exc:
+                    experiment.outcome(report, run, error=exc)
+                    failures.append({'ID': report['study_id'], 'error_type': type(exc).__name__,
+                                     'reason': str(exc) if isinstance(exc, OutputFormatError) else None})
+                    logger.error('Failed %s in run %d: %s', report['study_id'], run, type(exc).__name__)
+            path = experiment.root / f'run_{run:02d}/structured_results.csv'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            features = pd.DataFrame(rows) if rows else pd.DataFrame(
+                columns=[*FEATURE_COLUMNS, 'study_id', 'lesion_index'])
+            features.to_csv(path, index=False)
+            workbook = path.with_name('structured_features.xlsx')
+            with pd.ExcelWriter(workbook) as writer:
+                features.to_excel(writer, sheet_name='Sheet1', index=False)
+                if failures:
+                    pd.DataFrame(failures).to_excel(writer, sheet_name='report_errors', index=False)
+            logger.info('Scored Hybrid workbook: %s', score_workbook(workbook))
+    finally:
+        experiment.finish()
+    logger.info('Results and execution records: %s', experiment.root)
+    if experiment.manifest['failed_case_runs']:
+        raise SystemExit('Some case-runs failed; see outcomes and manifest before evaluation')
 
-    rows: List[Dict[str, Any]] = []
 
-
-    for idx, file in enumerate(sorted(INPUT_DIR.glob("*.txt"))):
-        study_id = f"case_{idx:04d}"
-
-        try:
-            logger.info(f"Processing {study_id}")
-
-            report_text = file.read_text(encoding="utf-8")
-            data = extract_features(report_text, study_id)
-
-
-            json_path = JSON_OUT_DIR / f"{study_id}.json"
-            with open(json_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=4)
-
-
-            rows.append({
-                "study_id": study_id,
-                **data
-            })
-
-        except Exception as e:
-            logger.error(f"Failed {file.name}: {e}")
-
-    if rows:
-        df = pd.DataFrame(rows)
-        df.to_csv(CSV_PATH, index=False)
-        logger.info(f"Saved aggregated CSV -> {CSV_PATH}")
-        logger.info(f"Saved individual JSONs -> {JSON_OUT_DIR}")
-    else:
-        logger.warning("No valid results")
-
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

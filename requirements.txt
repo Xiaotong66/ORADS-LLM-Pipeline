@@ -1,0 +1,11 @@
+# Data Processing
+pandas>=2.0.0
+openpyxl>=3.1.0
+numpy>=1.22
+scikit-learn>=1.0
+statsmodels>=0.13
+
+# LLM APIs
+openai>=1.14.0
+anthropic>=0.21.0
+# Gemini uses Google's official OpenAI-compatible endpoint through openai.
