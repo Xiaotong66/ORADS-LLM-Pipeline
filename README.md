@@ -104,10 +104,6 @@ python paper_statistics.py accuracy aligned_all_models.xlsx accuracy.xlsx
 The default input is the first worksheet. Use `--sheet` to select another sheet.
 Run `python paper_statistics.py --help` to list other analyses.
 
-## Study and public-release versions
+## Contact
 
-The manuscript analyses used saved experimental predictions. This public release includes prompt
-clarifications and scoring safeguards added during peer review. The authors reviewed the affected
-cases without rerunning inference with the revised prompts. 
-
-Contact: Xiaotong Tan, Shenzhen University · 13763188515@163.com
+Xiaotong Tan, Shenzhen University · 13763188515@163.com
